@@ -96,6 +96,12 @@ describe("Poster", () => {
       Array.from(container.querySelectorAll<HTMLElement>("div")).filter((d) => d.textContent === text && d.style.fontWeight === "800")[0]?.style.color;
     expect(rankColour("1")).toBe("rgb(61, 220, 132)");
     expect(rankColour("3")).toBe("rgb(245, 197, 24)");
+    // each group in its own frame, the frames apart and inside the poster
+    const frames = Array.from(container.querySelectorAll<HTMLElement>("div")).filter((d) => d.style.borderRadius === "18px");
+    expect(frames).toHaveLength(4);
+    const spans = frames.map((f) => [parseFloat(f.style.top), parseFloat(f.style.top) + parseFloat(f.style.height)]);
+    spans.slice(1).forEach(([top], i) => expect(top).toBeGreaterThan(spans[i][1]));
+    expect(spans[3][1]).toBeLessThanOrEqual(1350);
   });
 
   it("never splits a group between columns", () => {

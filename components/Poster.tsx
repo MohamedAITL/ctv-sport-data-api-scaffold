@@ -46,12 +46,12 @@ const Poster = forwardRef<HTMLDivElement, PosterProps>(function Poster(
       : T.columns;
   const cols = groups ? Math.max(1, Math.min(wanted, groups.length)) : wanted;
   const columns = groups ? groupColumns(groups, cols) : rowColumns(rows, cols);
-  const perCol = Math.max(...columns.map((c) => c.length));
+  const lastLine = Math.max(0, ...columns.map((c) => c[c.length - 1]?.at ?? 0));
 
   // Rows close up only as far as the column needs; the text then fills the
   // row it has instead of shrinking with the gap, never below `minFontSize`.
   const avail = T.bottomY - T.firstRowCenterY;
-  const needed = Math.max(0, perCol - 1) * T.rowHeight;
+  const needed = lastLine * T.rowHeight;
   const rowHeight = needed > avail ? (T.rowHeight * avail) / needed : T.rowHeight;
   const colScale = cols === 3 ? T.threeColScale : cols === 2 ? T.twoColScale : 1;
   const fitText = (base: number) => Math.max(T.minFontSize, Math.min(base * colScale, rowHeight * 0.75));
@@ -138,14 +138,29 @@ const Poster = forwardRef<HTMLDivElement, PosterProps>(function Poster(
       {/* Rows, column by column; a group stage puts its group's name above it. */}
       {columns.map((lines, c) =>
         lines.map((line, j) => {
-          const y = T.firstRowCenterY + j * rowHeight;
+          const y = T.firstRowCenterY + line.at * rowHeight;
           if ("title" in line)
             return (
-              <div
-                key={"g" + line.title}
-                style={{ position: "absolute", top: y, right: L.width - xIn(T.rankX, c) - fsRank / 2, transform: "translateY(-50%)", direction: "rtl", whiteSpace: "nowrap", color: L.columnHeaders.color, fontSize: fsName * 1.1, fontWeight: 800 }}
-              >
-                {line.title}
+              <div key={"g" + line.title}>
+                {/* The group's frame: from above its title to below its last team. */}
+                <div
+                  style={{
+                    position: "absolute",
+                    left: xIn(T.spanLeft, c) - GROUP_PAD,
+                    top: y - rowHeight * 0.6,
+                    width: xIn(T.spanRight, c) - xIn(T.spanLeft, c) + 2 * GROUP_PAD,
+                    height: rowHeight * (line.size + 1.2),
+                    boxSizing: "border-box",
+                    border: `2px solid ${L.columnHeaders.color}`,
+                    borderRadius: 18,
+                    opacity: 0.6,
+                  }}
+                />
+                <div
+                  style={{ position: "absolute", top: y, right: L.width - xIn(T.rankX, c) - fsRank / 2, transform: "translateY(-50%)", direction: "rtl", whiteSpace: "nowrap", color: L.columnHeaders.color, fontSize: fsName * 1.1, fontWeight: 800 }}
+                >
+                  {line.title}
+                </div>
               </div>
             );
           const r = line.row;
@@ -195,7 +210,10 @@ const Poster = forwardRef<HTMLDivElement, PosterProps>(function Poster(
 
 export default Poster;
 
-type Line = { title: string } | { row: TeamRow };
+// `at` is the line's place in its column, in rows; groups sit half a row apart.
+type Line = { title: string; size: number; at: number } | { row: TeamRow; at: number };
+const GROUP_GAP = 0.5;
+const GROUP_PAD = 12; // the frame's reach past the row's ends
 
 /** The table's groups in order, or null for a league table. */
 function groupsOf(rows: TeamRow[]): Array<{ title: string; rows: TeamRow[] }> | null {
@@ -212,13 +230,19 @@ function groupsOf(rows: TeamRow[]): Array<{ title: string; rows: TeamRow[] }> | 
 /** Whole groups per column, each under its title line. */
 function groupColumns(groups: Array<{ title: string; rows: TeamRow[] }>, cols: number): Line[][] {
   const per = Math.ceil(groups.length / cols);
-  return Array.from({ length: cols }, (_, c) =>
-    groups.slice(c * per, (c + 1) * per).flatMap((g): Line[] => [{ title: g.title }, ...g.rows.map((row) => ({ row }))])
-  );
+  return Array.from({ length: cols }, (_, c) => {
+    const lines: Line[] = [];
+    for (const g of groups.slice(c * per, (c + 1) * per)) {
+      const at = lines.length ? lines[lines.length - 1].at + 1 + GROUP_GAP : 0;
+      lines.push({ title: g.title, size: g.rows.length, at });
+      g.rows.forEach((row, i) => lines.push({ row, at: at + 1 + i }));
+    }
+    return lines;
+  });
 }
 
 /** A league table cut into equal columns, top to bottom. */
 function rowColumns(rows: TeamRow[], cols: number): Line[][] {
   const per = Math.max(1, Math.ceil(rows.length / cols));
-  return Array.from({ length: cols }, (_, c) => rows.slice(c * per, (c + 1) * per).map((row) => ({ row })));
+  return Array.from({ length: cols }, (_, c) => rows.slice(c * per, (c + 1) * per).map((row, i) => ({ row, at: i })));
 }
