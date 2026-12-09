@@ -93,6 +93,10 @@ export default function LivePrevious({ d }: { d: LiveDetail }) {
   if (!data) return <Loader label={t("جاري التحميل…")} />;
 
   const here = (name: string) => name === home.name || name === away.name;
+  const ours = (r: TeamRow) => r.teamId === String(home.id) || r.teamId === String(away.id) || here(r.nameAr) || here(r.nameOriginal);
+  // A group stage: only the two sides' group, not every group of the competition.
+  const ourGroup = table.find((r) => r.group && ours(r))?.group;
+  const shown = ourGroup ? table.filter((r) => r.group === ourGroup) : table;
   const empty = data.home.length === 0 && data.away.length === 0 && table.length === 0 && data.h2h.length === 0;
   if (empty) {
     return (
@@ -154,14 +158,14 @@ export default function LivePrevious({ d }: { d: LiveDetail }) {
       )}
       {table.length > 0 && (
         <section>
-          <h3>{d.match.competition}{t(" — الترتيب")}</h3>
+          <h3>{d.match.competition}{ourGroup && ` — ${ourGroup}`}{t(" — الترتيب")}</h3>
           <table className="kpt">
             <thead>
               <tr><th>#</th><th>{t("الفريق")}</th><th>{t("لعب")}</th><th>{t("فاز")}</th><th>{t("تعادل")}</th><th>{t("خسر")}</th><th>{t("نقاط")}</th></tr>
             </thead>
             <tbody>
-              {table.map((r) => (
-                <tr key={r.teamId} className={here(r.nameAr) || here(r.nameOriginal) ? "on" : undefined}>
+              {shown.map((r) => (
+                <tr key={r.teamId} className={ours(r) ? "on" : undefined}>
                   <td>{r.rank}</td>
                   <td className="kpt-team">{r.nameAr || r.nameOriginal}</td>
                   <td>{r.played}</td>

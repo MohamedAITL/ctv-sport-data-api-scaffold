@@ -82,6 +82,44 @@ describe("Poster", () => {
     expect(size).toBeGreaterThanOrEqual(FULL_CANVAS_LAYOUT.table.minFontSize);
   });
 
+  it("draws a group stage as titled groups, one column for 4 groups of 4, in group colours", () => {
+    const rows = mkRows(16).map((r, i) => ({ ...r, rank: (i % 4) + 1, group: "المجموعة " + "أبجد"[Math.floor(i / 4)] }));
+    const { container, getByText } = render(
+      <Poster rows={rows} layout={FULL_CANVAS_LAYOUT} templateSrc={null as unknown as string} logoOverrides={{}} />
+    );
+    for (const g of ["أ", "ب", "ج", "د"]) expect(getByText("المجموعة " + g)).toBeTruthy();
+    const logos = Array.from(container.querySelectorAll<HTMLElement>("img[src^='data:']"));
+    expect(new Set(logos.map((im) => im.style.left)).size).toBe(1);
+    // 16 rows + 4 titles, each on its own line
+    expect(distinctTops(container)).toBe(16);
+    const rankColour = (text: string) =>
+      Array.from(container.querySelectorAll<HTMLElement>("div")).filter((d) => d.textContent === text && d.style.fontWeight === "800")[0]?.style.color;
+    expect(rankColour("1")).toBe("rgb(61, 220, 132)");
+    expect(rankColour("3")).toBe("rgb(245, 197, 24)");
+  });
+
+  it("never splits a group between columns", () => {
+    const rows = mkRows(48).map((r, i) => ({ ...r, rank: (i % 4) + 1, group: "G" + Math.floor(i / 4) }));
+    const { getByText } = render(
+      <Poster rows={rows} layout={FULL_CANVAS_LAYOUT} templateSrc={null as unknown as string} logoOverrides={{}} />
+    );
+    // 12 groups in 3 columns: each column's first line is a group title.
+    const rights = ["G0", "G4", "G8"].map((g) => getByText(g).style.right);
+    expect(new Set(rights).size).toBe(3);
+    expect(["G0", "G4", "G8"].map((g) => getByText(g).style.top)).toEqual(Array(3).fill(getByText("G0").style.top));
+  });
+
+  it("fills a squeezed row with text instead of shrinking it with the gap (36 rows, one column)", () => {
+    const layout = { ...FULL_CANVAS_LAYOUT, table: { ...FULL_CANVAS_LAYOUT.table, columns: 1 as const } };
+    const { container } = render(
+      <Poster rows={mkRows(36)} layout={layout} templateSrc={null as unknown as string} logoOverrides={{}} />
+    );
+    const name = container.querySelector<HTMLElement>("div[style*='direction: rtl'][style*='nowrap']");
+    expect(parseFloat(name?.style.fontSize || "0")).toBeGreaterThanOrEqual(20);
+    const tops = Array.from(container.querySelectorAll<HTMLElement>("img[src^='data:']")).map((im) => parseFloat(im.style.top));
+    expect(Math.max(...tops)).toBeLessThanOrEqual(layout.table.bottomY);
+  });
+
   it("gives Moroccan leagues the template panel layout and others the full canvas", () => {
     expect(defaultLayoutFor(BOTOLA_LEAGUE)).toBe(DEFAULT_LAYOUT);
     expect(defaultLayoutFor(BOTOLA2_LEAGUE)).toBe(DEFAULT_LAYOUT);

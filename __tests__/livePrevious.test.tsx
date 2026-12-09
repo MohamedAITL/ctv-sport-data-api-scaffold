@@ -54,6 +54,30 @@ describe("LivePrevious", () => {
     expect(baseElement.querySelectorAll(".kpv section")[0].querySelectorAll(".kpv-row")).toHaveLength(4);
   });
 
+  it("shows only the two sides' group of a group stage", async () => {
+    const row = (teamId: number, rank: number, nameAr: string, group: string) => ({
+      rank, teamId: String(teamId), nameOriginal: nameAr, nameAr, played: 2, wins: 1, draws: 0, losses: 1,
+      gf: 2, ga: 2, points: 3, logo: null, promotion: null, group,
+    });
+    global.fetch = jest.fn(async () => ({
+      json: async () => ({
+        previous: { h2h: [], record: { played: 0, homeWins: 0, draws: 0, awayWins: 0, homeGoals: 0, awayGoals: 0 }, home: [], away: [] },
+        table: [
+          row(1, 1, "الترجي", "المجموعة أ"),
+          row(2, 2, "الزمالك", "المجموعة أ"),
+          row(9974, 1, "نهضة بركان", "المجموعة ب"),
+          row(5455, 2, "الجيش الملكي", "المجموعة ب"),
+        ],
+      }),
+    })) as unknown as typeof fetch;
+
+    const { baseElement } = render(<LivePrevious d={detail} />);
+    await waitFor(() => expect(baseElement.querySelector(".kpt")).not.toBeNull());
+    const teams = Array.from(baseElement.querySelectorAll(".kpt tbody tr")).map((r) => r.querySelector(".kpt-team")?.textContent);
+    expect(teams).toEqual(["نهضة بركان", "الجيش الملكي"]);
+    expect(baseElement.querySelector(".kpt")?.closest("section")?.querySelector("h3")?.textContent).toContain("المجموعة ب");
+  });
+
   it("says so, rather than hiding the section, when the sides have never met", async () => {
     global.fetch = jest.fn(async () => ({
       json: async () => ({

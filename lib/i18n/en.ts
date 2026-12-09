@@ -255,6 +255,8 @@ export const EN: Record<string, string> = {
   "عرض الخط المتناوب (0 = بدون)": "Stripe width (0 = none)",
   "على الملصق": "On the poster",
   "عمود واحد": "One column",
+  "المجموعة": "Group",
+  "كل المجموعات": "All groups",
   "عمودان": "Two columns",
   "عناصر إضافية (أطفئها إذا كان القالب يحتويها)": "Extra elements (switch off if the template has them)",
   "عناصر إضافية (أطفئها للإبقاء على نص القالب)": "Extra elements (switch off to keep the template's text)",

@@ -51,6 +51,7 @@ export default function Home() {
   const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
   const [logoOverrides, setLogoOverrides] = useState<Record<string, string>>({});
   const [templateSrc, setTemplateSrc] = useState<string>(BOTOLA_TEMPLATE);
+  const [group, setGroup] = useState(""); // "" = every group of a group stage
 
 
   // Load persisted state for the current league (client-only).
@@ -85,6 +86,7 @@ export default function Home() {
     try { localStorage.setItem(LEAGUE_KEY, String(id)); } catch { /* ignore */ }
     setLayout(loadLayout(defaultLayoutFor(id), String(id)));
     getTemplate(templateKey(id)).then((t) => setTemplateSrc(t || defaultTemplateFor(id)));
+    setGroup("");
     setLeague(id); // the hook swaps in that league's cached table, then refreshes
   };
 
@@ -124,13 +126,19 @@ export default function Home() {
   };
 
   // Apply client-side Arabic-name overrides on top of the server rows.
-  const rows: TeamRow[] = useMemo(
+  const allRows: TeamRow[] = useMemo(
     () =>
       (data?.rows || []).map((r) => ({
         ...r,
         nameAr: nameOverrides[r.teamId] ?? r.nameAr,
       })),
     [data, nameOverrides]
+  );
+  const groupNames = useMemo(() => Array.from(new Set(allRows.flatMap((r) => (r.group ? [r.group] : [])))), [allRows]);
+  // One group makes a full-size poster; with 12+ groups, all of them can't be.
+  const rows = useMemo(
+    () => (groupNames.includes(group) ? allRows.filter((r) => r.group === group) : allRows),
+    [allRows, group, groupNames]
   );
 
   // The full-canvas preset ships a blank heading; fill it with the league's
@@ -187,7 +195,17 @@ export default function Home() {
               error={loadError ?? data?.error}
               loading={loading || busy}
               onRefresh={fetchStandings}
-            />
+            >
+              {groupNames.length > 1 && (
+                <label className="field wide">
+                  <span>{t("المجموعة")}</span>
+                  <select value={group} onChange={(e) => setGroup(e.target.value)}>
+                    <option value="">{t("كل المجموعات")}</option>
+                    {groupNames.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                </label>
+              )}
+            </CompetitionSelector>
             {noTable && (
               <div className="card">
                 <h3>{t("لا يوجد جدول")}</h3>

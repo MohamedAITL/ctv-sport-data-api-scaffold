@@ -60,6 +60,7 @@ export interface TeamRow {
   points: number;
   logo: string | null; // team.badge, a data: URL override, or null -> fallback
   promotion: string | null; // zone hint from overallPromotion
+  group?: string; // group name in a group stage ("المجموعة أ"); absent in a league
 }
 
 export interface NormalizedStandings {

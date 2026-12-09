@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { leaguesByGroup, leagueById } from "@/config/standingsLeagues";
 import { useLang } from "@/lib/prefs";
 
@@ -11,6 +12,7 @@ interface Props {
   error?: string | null;
   loading: boolean;
   onRefresh: () => void;
+  children?: ReactNode; // extra pickers under the competition (a group stage's group)
 }
 
 // League picker + season + connection status + last fetch + club count + Refresh.
@@ -24,6 +26,7 @@ export default function CompetitionSelector({
   error,
   loading,
   onRefresh,
+  children,
 }: Props) {
   const { t } = useLang();
   const status = error
@@ -50,6 +53,7 @@ export default function CompetitionSelector({
           ))}
         </select>
       </label>
+      {children}
       <div className="kv"><span>{t("الموسم")}</span><b>{season || "—"}</b></div>
       <div className="kv"><span>{t("عدد الفرق")}</span><b>{count}</b></div>
       <div className="kv"><span>{t("آخر تحديث")}</span><b>{fetchedAt ? new Date(fetchedAt).toLocaleString() : "—"}</b></div>

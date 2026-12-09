@@ -16,6 +16,7 @@ interface S365Competitor {
 }
 interface S365Row {
   competitor?: S365Competitor;
+  groupNum?: number;
   position?: number;
   gamePlayed?: number;
   gamesWon?: number;
@@ -26,7 +27,7 @@ interface S365Row {
   points?: number;
 }
 interface S365Resp {
-  standings?: Array<{ rows?: S365Row[]; seasonNum?: number }>;
+  standings?: Array<{ rows?: S365Row[]; seasonNum?: number; groups?: Array<{ num?: number; name?: string }> }>;
 }
 
 export async function fetch365Standings(
@@ -38,27 +39,38 @@ export async function fetch365Standings(
   if (!r.ok) throw new Error(`365scores ${r.status}`);
   const data = (await r.json()) as S365Resp;
   const block = data.standings?.[0];
-  const rows: TeamRow[] = (block?.rows ?? []).map((row, i) => {
-    const c = row.competitor ?? {};
-    const teamId = String(c.id ?? "");
-    const nameOriginal = c.name ?? "";
-    return {
-      rank: row.position ?? i + 1,
-      teamId,
-      // Names are already Arabic from 365scores; a saved override still wins.
-      nameOriginal,
-      nameAr: (teamId && nameMap[teamId]) || nameOriginal,
-      played: row.gamePlayed ?? 0,
-      wins: row.gamesWon ?? 0,
-      draws: row.gamesEven ?? null,
-      losses: row.gamesLost ?? null,
-      gf: row.for ?? null,
-      ga: row.against ?? null,
-      points: row.points ?? 0,
-      logo: teamId ? `${IMG}/v${c.imageVersion ?? 1}/Competitors/${teamId}` : null,
-      promotion: null,
-    };
-  });
-  rows.sort((a, b) => a.rank - b.rank);
-  return { rows, season: null, warnings: [] };
+  // A group stage lists each team with its group; the rows without one are
+  // teams knocked out in earlier rounds (0 played), so they are dropped.
+  const groupName = new Map((block?.groups ?? []).map((g) => [g.num, g.name ?? ""]));
+  const grouped = groupName.size > 0;
+  const raw = (block?.rows ?? []).filter((row) => !grouped || row.groupNum != null);
+  const rows = raw.map((row, i) => ({ groupNum: row.groupNum ?? 0, row: toTeamRow(row, i, nameMap) }));
+  rows.sort((a, b) => a.groupNum - b.groupNum || a.row.rank - b.row.rank);
+  return {
+    rows: rows.map(({ groupNum, row }) => (grouped ? { ...row, group: groupName.get(groupNum) || "" } : row)),
+    season: null,
+    warnings: [],
+  };
+}
+
+function toTeamRow(row: S365Row, i: number, nameMap: Record<string, string>): TeamRow {
+  const c = row.competitor ?? {};
+  const teamId = String(c.id ?? "");
+  const nameOriginal = c.name ?? "";
+  return {
+    rank: row.position ?? i + 1,
+    teamId,
+    // Names are already Arabic from 365scores; a saved override still wins.
+    nameOriginal,
+    nameAr: (teamId && nameMap[teamId]) || nameOriginal,
+    played: row.gamePlayed ?? 0,
+    wins: row.gamesWon ?? 0,
+    draws: row.gamesEven ?? null,
+    losses: row.gamesLost ?? null,
+    gf: row.for ?? null,
+    ga: row.against ?? null,
+    points: row.points ?? 0,
+    logo: teamId ? `${IMG}/v${c.imageVersion ?? 1}/Competitors/${teamId}` : null,
+    promotion: null,
+  };
 }

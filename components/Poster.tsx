@@ -29,33 +29,36 @@ const Poster = forwardRef<HTMLDivElement, PosterProps>(function Poster(
   const L = layout;
   const T = L.table;
   const total = rows.length;
+  const groups = groupsOf(rows);
 
   // A long table (20-team leagues, 36-team UCL league phase) is split into two
   // side-by-side columns rather than squeezed into one, so every row keeps a
-  // readable size. Botola's 16 rows stay in one column, unchanged.
-  const cols =
+  // readable size. Botola's 16 rows stay in one column, unchanged. A group's
+  // title counts as a line, and a group is never split between columns.
+  const lineCount = total + (groups ? groups.length : 0);
+  const wanted =
     T.columns === "auto"
-      ? total > T.threeColFrom
+      ? lineCount > T.threeColFrom
         ? 3
-        : total > T.twoColFrom
+        : lineCount > T.twoColFrom
         ? 2
         : 1
       : T.columns;
-  const perCol = Math.ceil(total / cols);
+  const cols = groups ? Math.max(1, Math.min(wanted, groups.length)) : wanted;
+  const columns = groups ? groupColumns(groups, cols) : rowColumns(rows, cols);
+  const perCol = Math.max(...columns.map((c) => c.length));
 
-  // Auto-fit is the safety net for whatever a column still can't hold, but it
-  // never shrinks the name below `minFontSize` — unreadable is worse than tight.
+  // Rows close up only as far as the column needs; the text then fills the
+  // row it has instead of shrinking with the gap, never below `minFontSize`.
   const avail = T.bottomY - T.firstRowCenterY;
   const needed = Math.max(0, perCol - 1) * T.rowHeight;
-  const rawFit = needed > avail && needed > 0 ? avail / needed : 1;
+  const rowHeight = needed > avail ? (T.rowHeight * avail) / needed : T.rowHeight;
   const colScale = cols === 3 ? T.threeColScale : cols === 2 ? T.twoColScale : 1;
-  const fit = Math.max(rawFit, T.minFontSize / Math.max(1, T.fontSizeName * colScale));
-
-  const rowHeight = T.rowHeight * Math.min(rawFit, fit);
-  const logoSize = T.logoSize * fit * colScale;
-  const fsName = T.fontSizeName * fit * colScale;
-  const fsStat = T.fontSizeStat * fit * colScale;
-  const fsRank = T.fontSizeRank * fit * colScale;
+  const fitText = (base: number) => Math.max(T.minFontSize, Math.min(base * colScale, rowHeight * 0.75));
+  const logoSize = Math.min(T.logoSize * colScale, rowHeight * 0.9);
+  const fsName = fitText(T.fontSizeName);
+  const fsStat = fitText(T.fontSizeStat);
+  const fsRank = fitText(T.fontSizeRank);
 
   // Remap a full-width x anchor into column `c` (0 = right-hand column, RTL).
   const span = Math.max(1, T.spanRight - T.spanLeft);
@@ -132,50 +135,90 @@ const Poster = forwardRef<HTMLDivElement, PosterProps>(function Poster(
           );
         })}
 
-      {/* Rows */}
-      {rows.map((r, i) => {
-        const c = Math.floor(i / perCol);
-        const y = T.firstRowCenterY + (i % perCol) * rowHeight;
-        const zc = zoneColor(r.rank, total, L.zones);
-        const logo = logoOverrides[r.teamId] || r.logo;
-        const logoX = xIn(T.logoCenterX, c);
-        const nameRight = L.width - xIn(T.nameRightX, c);
-        const nameMax = Math.max(60, colWidth * 0.52);
-        return (
-          <div key={r.teamId || i}>
-            <div style={{ ...centered(xIn(T.rankX, c), y), color: zc, fontSize: fsRank, fontWeight: 800 }}>{r.rank}</div>
-
-            {logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={logo}
-                alt=""
-                width={logoSize}
-                height={logoSize}
-                style={{ position: "absolute", left: logoX, top: y, transform: "translate(-50%, -50%)", width: logoSize, height: logoSize, borderRadius: "50%", objectFit: "cover" }}
-              />
-            ) : (
+      {/* Rows, column by column; a group stage puts its group's name above it. */}
+      {columns.map((lines, c) =>
+        lines.map((line, j) => {
+          const y = T.firstRowCenterY + j * rowHeight;
+          if ("title" in line)
+            return (
               <div
-                style={{ position: "absolute", left: logoX, top: y, transform: "translate(-50%, -50%)", width: logoSize, height: logoSize, borderRadius: "50%", background: "#4b3a6e", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: logoSize * 0.42, fontWeight: 800 }}
+                key={"g" + line.title}
+                style={{ position: "absolute", top: y, right: L.width - xIn(T.rankX, c) - fsRank / 2, transform: "translateY(-50%)", direction: "rtl", whiteSpace: "nowrap", color: L.columnHeaders.color, fontSize: fsName * 1.1, fontWeight: 800 }}
               >
-                {(r.nameOriginal || "?").trim().charAt(0).toUpperCase()}
+                {line.title}
               </div>
-            )}
+            );
+          const r = line.row;
+          // In a group, the top two go through; the league zones would paint a group of 4 all green.
+          const zc = groups ? (r.rank <= 2 ? L.zones.topColor : L.zones.midColor) : zoneColor(r.rank, total, L.zones);
+          const logo = logoOverrides[r.teamId] || r.logo;
+          const logoX = xIn(T.logoCenterX, c);
+          const nameRight = L.width - xIn(T.nameRightX, c);
+          const nameMax = Math.max(60, colWidth * 0.52);
+          return (
+            <div key={r.teamId || `${c}-${j}`}>
+              <div style={{ ...centered(xIn(T.rankX, c), y), color: zc, fontSize: fsRank, fontWeight: 800 }}>{r.rank}</div>
 
-            <div
-              style={{ position: "absolute", top: y, right: nameRight, transform: "translateY(-50%)", direction: "rtl", textAlign: "right", color: T.nameColor, fontSize: fsName, fontWeight: 700, whiteSpace: "nowrap", maxWidth: nameMax, overflow: "hidden", textOverflow: "ellipsis" }}
-            >
-              {r.nameAr}
+              {logo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logo}
+                  alt=""
+                  width={logoSize}
+                  height={logoSize}
+                  style={{ position: "absolute", left: logoX, top: y, transform: "translate(-50%, -50%)", width: logoSize, height: logoSize, borderRadius: "50%", objectFit: "cover" }}
+                />
+              ) : (
+                <div
+                  style={{ position: "absolute", left: logoX, top: y, transform: "translate(-50%, -50%)", width: logoSize, height: logoSize, borderRadius: "50%", background: "#4b3a6e", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: logoSize * 0.42, fontWeight: 800 }}
+                >
+                  {(r.nameOriginal || "?").trim().charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              <div
+                style={{ position: "absolute", top: y, right: nameRight, transform: "translateY(-50%)", direction: "rtl", textAlign: "right", color: T.nameColor, fontSize: fsName, fontWeight: 700, whiteSpace: "nowrap", maxWidth: nameMax, overflow: "hidden", textOverflow: "ellipsis" }}
+              >
+                {r.nameAr}
+              </div>
+
+              <div style={{ ...centered(xIn(T.playedX, c), y), color: "#ffffff", fontSize: fsStat, fontWeight: 800 }}>{r.played}</div>
+              <div style={{ ...centered(xIn(T.winsX, c), y), color: "#ffffff", fontSize: fsStat, fontWeight: 800 }}>{r.wins}</div>
+              <div style={{ ...centered(xIn(T.pointsX, c), y), color: zc, fontSize: fsStat, fontWeight: 800 }}>{r.points}</div>
             </div>
-
-            <div style={{ ...centered(xIn(T.playedX, c), y), color: "#ffffff", fontSize: fsStat, fontWeight: 800 }}>{r.played}</div>
-            <div style={{ ...centered(xIn(T.winsX, c), y), color: "#ffffff", fontSize: fsStat, fontWeight: 800 }}>{r.wins}</div>
-            <div style={{ ...centered(xIn(T.pointsX, c), y), color: zc, fontSize: fsStat, fontWeight: 800 }}>{r.points}</div>
-          </div>
-        );
-      })}
+          );
+        })
+      )}
     </div>
   );
 });
 
 export default Poster;
+
+type Line = { title: string } | { row: TeamRow };
+
+/** The table's groups in order, or null for a league table. */
+function groupsOf(rows: TeamRow[]): Array<{ title: string; rows: TeamRow[] }> | null {
+  if (!rows.some((r) => r.group)) return null;
+  const out: Array<{ title: string; rows: TeamRow[] }> = [];
+  for (const r of rows) {
+    const title = r.group ?? "";
+    if (out[out.length - 1]?.title !== title) out.push({ title, rows: [] });
+    out[out.length - 1].rows.push(r);
+  }
+  return out;
+}
+
+/** Whole groups per column, each under its title line. */
+function groupColumns(groups: Array<{ title: string; rows: TeamRow[] }>, cols: number): Line[][] {
+  const per = Math.ceil(groups.length / cols);
+  return Array.from({ length: cols }, (_, c) =>
+    groups.slice(c * per, (c + 1) * per).flatMap((g): Line[] => [{ title: g.title }, ...g.rows.map((row) => ({ row }))])
+  );
+}
+
+/** A league table cut into equal columns, top to bottom. */
+function rowColumns(rows: TeamRow[], cols: number): Line[][] {
+  const per = Math.max(1, Math.ceil(rows.length / cols));
+  return Array.from({ length: cols }, (_, c) => rows.slice(c * per, (c + 1) * per).map((row) => ({ row })));
+}
